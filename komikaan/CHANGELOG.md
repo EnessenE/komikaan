@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+[2.28.0] - 28-11-2026
+### Changed
+- Dependency updates: Dapper 2.1.89 -> 2.1.100, Npgsql 10.0.3 -> 11.0.0, Serilog.AspNetCore 10.0.0 -> 11.0.0, komikaan.GTFS 4.4.1 -> 4.5.0, coverlet.collector 10.1.0 -> 10.1.1
+
 [2.27.0] - 15-11-2026
 ### Added
 - Timetable rows (`/v1/routes/{dataOrigin}/{routeId}/timetable`) now include `directionId` (from `trips.direction`) so the UI can show one direction at a time instead of mixing both
