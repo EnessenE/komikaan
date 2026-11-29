@@ -18,6 +18,7 @@ namespace komikaan.Data.GTFS
         public int DropOffType { get; set; }
         public string StopScheduleRelationship { get; set; }
         public string TripScheduleRelationship { get; set; }
+        public bool Canceled { get; set; }
         public DateTimeOffset? ActualArrivalTime { get; set; }
         public DateTimeOffset? ActualDepartureTime { get; set; }
         public DateTimeOffset? PlannedArrivalTime { get; set; }

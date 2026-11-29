@@ -117,6 +117,10 @@ namespace komikaan.Context
                     commandType: CommandType.Text
                 );
 
+                foreach (var stop in foundStops)
+                {
+                    ApplyCancellationSemantics(stop);
+                }
                 trip.Stops = foundStops;
                 var shapes = await dbConnection.QueryAsync<KomikaanShape>(
                 @"select * from get_shapes_from_trip(@tripid)",
@@ -277,18 +281,145 @@ namespace komikaan.Context
             // whose trips have no number) within a five-minute chain and keep one row per
             // cluster, preferring the row that carries realtime data. Result is re-sorted by
             // departure time.
-            return DeduplicateDepartures(rows, routeType)
-                .OrderBy(DepartureTimeOf);
+            var deduplicated = DeduplicateDepartures(rows, routeType).ToList();
+            var departures = new List<GTFSStopTime>(deduplicated.Count);
+            foreach (var row in deduplicated)
+            {
+                ApplyCancellationSemantics(row);
+                // A stop whose realtime time is pushed 24h out while the trip itself is not
+                // canceled does not happen at this stop (feeds use +24h instead of
+                // schedule_relationship = SKIPPED). Don't list it as a departure here.
+                if (!row.Canceled && string.Equals(row.StopScheduleRelationship, "SKIPPED", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                departures.Add(row);
+            }
+
+            return departures.OrderBy(DepartureTimeOf);
+        }
+
+        // Some feeds (e.g. NS via OpenOV) do not flag canceled trips with
+        // schedule_relationship = CANCELED; instead they push the realtime stop times
+        // exactly 24 hours into the future. Treat that convention as canceled too, and
+        // drop the phantom "actual" times so the row sorts and displays on its planned
+        // time instead of a day late.
+        private static readonly TimeSpan CanceledByConventionThreshold = TimeSpan.FromHours(24);
+
+        private static bool IsCanceledByRelationship(string? tripRelationship, string? stopRelationship)
+        {
+            return string.Equals(tripRelationship, "CANCELED", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(stopRelationship, "CANCELED", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsCanceledByTimeConvention(DateTimeOffset? planned, DateTimeOffset? actual)
+        {
+            return planned is not null
+                && actual is not null
+                && actual - planned >= CanceledByConventionThreshold;
+        }
+
+        private static void ApplyCancellationSemantics(GTFSStopTime row)
+        {
+            // A trip/stop-level schedule relationship only comes from a realtime feed, so
+            // its presence means the row carries realtime info (e.g. trip-level CANCELED
+            // with no stop-level updates) — count it as realtime so it wins dedup.
+            if (!string.IsNullOrEmpty(row.TripScheduleRelationship) || !string.IsNullOrEmpty(row.StopScheduleRelationship))
+            {
+                row.RealTime = true;
+            }
+
+            var info = ClassifyCancellation(new RealtimeStopTimes
+            {
+                TripRelationship = row.TripScheduleRelationship,
+                StopRelationship = row.StopScheduleRelationship,
+                PlannedDeparture = row.PlannedDepartureTime,
+                ActualDeparture = row.ActualDepartureTime,
+                PlannedArrival = row.PlannedArrivalTime,
+                ActualArrival = row.ActualArrivalTime,
+            });
+
+            row.Canceled = info.Canceled;
+            if (info.StopSkipped)
+            {
+                row.StopScheduleRelationship = "SKIPPED";
+            }
+
+            if (info.Canceled || info.StopSkipped)
+            {
+                row.ActualArrivalTime = null;
+                row.ActualDepartureTime = null;
+            }
+        }
+
+        private static void ApplyCancellationSemantics(GTFSTripStop stop)
+        {
+            if (!string.IsNullOrEmpty(stop.TripScheduleRelationship) || !string.IsNullOrEmpty(stop.StopScheduleRelationship))
+            {
+                // GTFSTripStop.RealTime is not part of this model; nothing to set.
+            }
+
+            var info = ClassifyCancellation(new RealtimeStopTimes
+            {
+                TripRelationship = stop.TripScheduleRelationship,
+                StopRelationship = stop.StopScheduleRelationship,
+                PlannedDeparture = stop.PlannedDepartureTime,
+                ActualDeparture = stop.ActualDepartureTime,
+                PlannedArrival = stop.PlannedArrivalTime,
+                ActualArrival = stop.ActualArrivalTime,
+            });
+
+            stop.Canceled = info.Canceled;
+            if (info.StopSkipped)
+            {
+                stop.StopScheduleRelationship = "SKIPPED";
+            }
+
+            if (info.Canceled || info.StopSkipped)
+            {
+                stop.ActualArrivalTime = null;
+                stop.ActualDepartureTime = null;
+            }
+        }
+
+        private sealed class RealtimeStopTimes
+        {
+            public string? TripRelationship { get; init; }
+            public string? StopRelationship { get; init; }
+            public DateTimeOffset? PlannedDeparture { get; init; }
+            public DateTimeOffset? ActualDeparture { get; init; }
+            public DateTimeOffset? PlannedArrival { get; init; }
+            public DateTimeOffset? ActualArrival { get; init; }
+        }
+
+        private readonly record struct CancellationInfo(bool Canceled, bool StopSkipped);
+
+        // +24h on a stop while the trip is not canceled = the train does not call at
+        // this stop (skipped), not that the trip is canceled.
+        private static CancellationInfo ClassifyCancellation(RealtimeStopTimes times)
+        {
+            var canceled = IsCanceledByRelationship(times.TripRelationship, times.StopRelationship);
+            var stopSkipped = !canceled
+                && (IsCanceledByTimeConvention(times.PlannedDeparture, times.ActualDeparture)
+                    || IsCanceledByTimeConvention(times.PlannedArrival, times.ActualArrival));
+            return new CancellationInfo(canceled, stopSkipped);
         }
 
         private static IEnumerable<GTFSStopTime> DeduplicateDepartures(IEnumerable<GTFSStopTime> rows, ExtendedRouteType routeType)
         {
             return rows
-                .GroupBy(departure => (
-                    departure.DataOrigin,
-                    departure.RouteShortName,
-                    ClusterKeyOf(departure, routeType)))
-                .SelectMany(group => ClusterByDepartureTime(group).Select(PickPreferredRow));
+                // Train numbers are unique per day, so a numbered row merges across data
+                // origins (the same physical train often appears in several feeds, e.g.
+                // OpenOV and eurostar), across platforms of the merged station, and across
+                // slightly different times — one row per train number.
+                // Unnumbered rows (bus/metro/tram) still cluster per origin + route within
+                // a five-minute chain, since those legitimately repeat every few minutes.
+                .GroupBy(departure => !string.IsNullOrEmpty(departure.Shortname)
+                    ? "nr:" + departure.Shortname
+                    : departure.DataOrigin + "|" + departure.RouteShortName + "|" + ClusterKeyOf(departure, routeType))
+                .SelectMany(group => group.Key.StartsWith("nr:", StringComparison.Ordinal)
+                    ? new[] { PickPreferredRow(group) }
+                    : ClusterByDepartureTime(group).Select(PickPreferredRow));
         }
 
         private static string ClusterKeyOf(GTFSStopTime departure, ExtendedRouteType routeType)
@@ -341,6 +472,10 @@ namespace komikaan.Context
         {
             return rows
                 .OrderByDescending(row => row.RealTime == true)
+                // When feeds disagree about the same train (e.g. eurostar says CANCELED,
+                // OpenOV still says Scheduled), prefer the canceled copy so a canceled
+                // train is never shown as running.
+                .ThenByDescending(row => string.Equals(row.TripScheduleRelationship, "CANCELED", StringComparison.OrdinalIgnoreCase))
                 .ThenBy(DepartureTimeOf)
                 .ThenBy(row => row.PlannedPlatform, StringComparer.Ordinal)
                 .First();
@@ -767,6 +902,51 @@ namespace komikaan.Context
             return alerts;
         }
 
+        public async Task<AlertDetails?> GetAlertDetailsAsync(string dataOrigin, string alertId)
+        {
+            await using var connection = await _dataSource.OpenConnectionAsync();
+
+            var alert = await connection.QueryFirstOrDefaultAsync<GTFSAlert>(
+                "SELECT * FROM public.get_alert_details(@dataOrigin, @alertId)",
+                new { dataOrigin, alertId },
+                commandType: CommandType.Text
+            );
+            if (alert == null)
+            {
+                return null;
+            }
+
+            var periods = await connection.QueryAsync<AlertActivePeriod>(
+                "SELECT * FROM public.get_alert_active_periods(@dataOrigin, @alertId)",
+                new { dataOrigin, alertId },
+                commandType: CommandType.Text
+            );
+            var entities = await connection.QueryAsync<AlertEntityInfo>(
+                "SELECT * FROM public.get_alert_entities(@dataOrigin, @alertId)",
+                new { dataOrigin, alertId },
+                commandType: CommandType.Text
+            );
+            var history = await connection.QueryAsync<AlertHistoryEntry>(
+                "SELECT * FROM public.get_alert_history(@dataOrigin, @alertId, 200)",
+                new { dataOrigin, alertId },
+                commandType: CommandType.Text
+            );
+            var mapShapes = await connection.QueryAsync<AlertMapPoint>(
+                "SELECT * FROM public.get_alert_map_shapes(@dataOrigin, @alertId, 20000)",
+                new { dataOrigin, alertId },
+                commandType: CommandType.Text
+            );
+
+            return new AlertDetails
+            {
+                Alert = alert,
+                Periods = periods,
+                Entities = entities,
+                History = history,
+                MapShapes = mapShapes,
+            };
+        }
+
         public async Task<IEnumerable<TopDelayedStop>> GetTopDelayedStopsAsync(int limit, string? dataOrigin)
         {
             await using var connection = await _dataSource.OpenConnectionAsync();
@@ -774,9 +954,9 @@ namespace komikaan.Context
 
             var delayedStops = await connection.QueryAsync<TopDelayedStop>(
                 @"SELECT *
-                  FROM public.get_top_delayed_stops()
-                  WHERE (@dataorigin IS NULL OR data_origin = @dataorigin)
-                  ORDER BY average_delay DESC NULLS LAST, cancellation_count DESC
+                  FROM (SELECT * FROM public.get_top_delayed_stops()) f
+                  WHERE (@dataorigin IS NULL OR f.data_origin = @dataorigin)
+                  ORDER BY (f.delay_count + f.cancellation_count) DESC, f.average_delay DESC NULLS LAST
                   LIMIT @limit",
                 new { dataorigin = dataOrigin, limit = normalizedLimit },
                 commandType: CommandType.Text
