@@ -7,6 +7,9 @@ namespace komikaan.Data.GTFS
         [JsonIgnore]
         public double[][] Coordinates { get; set; }
         public List<SimpleCoordinate> AdjustedCoordinates { get; set; } = new List<SimpleCoordinate>();
+
+        /// <summary>Dutch municipality (gemeente) derived from the coordinates, if in NL.</summary>
+        public string? Place { get; set; }
     }
 }
 
