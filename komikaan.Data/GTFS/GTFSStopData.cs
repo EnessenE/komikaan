@@ -26,5 +26,14 @@ namespace komikaan.Data.GTFS
         public IEnumerable<GTFSStopData>? RelatedStops { get; set; }
         public IEnumerable<GTFSStopData>? MergedStops { get; set; }
         public Guid PrimaryStop { get; set; }
+
+        /// <summary>Municipality/city derived from the coordinates (see get_place_info).</summary>
+        public string? Place { get; set; }
+
+        /// <summary>Province/region of the place.</summary>
+        public string? Province { get; set; }
+
+        /// <summary>ISO 3166-1 alpha-3 country code of the place, for rendering a flag emoji.</summary>
+        public string? Country { get; set; }
     }
 }

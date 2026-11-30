@@ -15,5 +15,9 @@ namespace komikaan.Data.API
         public double Latitude { get; set; }
         public double Longitude { get; set; }
         public long Sequence { get; set; }
+        public string? RouteShortName { get; set; }
+        public string? RouteColor { get; set; }
+        public string? RouteTextColor { get; set; }
+        public int? RouteType { get; set; }
     }
 }

@@ -100,6 +100,18 @@ namespace komikaan.Controllers
             return Ok(alerts ?? Enumerable.Empty<GTFSAlert>());
         }
 
+        [HttpGet("{dataOrigin}/alerts/{alertId}")]
+        public async Task<ActionResult<AlertDetails>> GetAlertDetailsAsync(string dataOrigin, string alertId)
+        {
+            _logger.LogInformation("Fetching alert details for {DataOrigin}/{AlertId}", dataOrigin, alertId);
+            var details = await _gtfs.GetAlertDetailsAsync(dataOrigin, alertId);
+            if (details == null)
+            {
+                return NotFound($"No alert '{alertId}' for feed '{dataOrigin}'.");
+            }
+            return Ok(details);
+        }
+
         [HttpGet("delays/top")]
         public async Task<ActionResult<IEnumerable<TopDelayedStop>>> GetTopDelayedStopsAsync([FromQuery] int limit, [FromQuery] string? dataOrigin)
         {

@@ -36,6 +36,7 @@ public interface IGTFSContext
     Task<IEnumerable<KomIkaanVehiclePosition>?> GetPositionsInBoundsAsync(string dataOrigin, FeedViewportQuery query);
     Task<IEnumerable<GTFSAlert>?> GetAlertsAsync(string dataOrigin, int limit, int offset);
     Task<IEnumerable<GTFSAlert>?> GetAlertsForStopAsync(Guid stopId, ExtendedRouteType stopType);
+    Task<AlertDetails?> GetAlertDetailsAsync(string dataOrigin, string alertId);
     Task<IEnumerable<TopDelayedStop>> GetTopDelayedStopsAsync(int limit, string? dataOrigin);
     IEnumerable<CoverageDataPoint>? GetCoverage();
 }
