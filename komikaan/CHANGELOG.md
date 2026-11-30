@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+[2.29.0] - 29-11-2026
+### Added
+- Search results (`GET /v1/stops/search`) and stop details (`GET /v1/stops/{stopId}/{stopType}`) now include `place`, `province` and `country` (ISO 3166-1 alpha-3), derived from the stop coordinates via `get_place_info`: NL gemeente + provincie from `nl_gemeenten`, worldwide municipality/province/country from GADM 4.1 — so the UI can show a flag emoji and "place, province" under each stop
+- `GET /v1/feeds/{dataOrigin}/alerts/{alertId}` returning alert details (alert, active periods, entities, history, affected shapes with route colors)
+- `MapShapePoint` extended with route color/short_name/type for the network map
+### Fixed
+- Top-delayed stops ordering wrapped in a subquery (Postgres mis-sorts DESC NULLS LAST directly on a function scan)
+
 [2.28.0] - 28-11-2026
 ### Changed
 - Dependency updates: Dapper 2.1.89 -> 2.1.100, Npgsql 10.0.3 -> 11.0.0, Serilog.AspNetCore 10.0.0 -> 11.0.0, komikaan.GTFS 4.4.1 -> 4.5.0, coverlet.collector 10.1.0 -> 10.1.1
