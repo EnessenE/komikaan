@@ -1,4 +1,5 @@
-﻿using komikaan.Context;
+﻿using komikaan.Common.Enums;
+using komikaan.Context;
 using komikaan.Handlers;
 using komikaan.Interfaces;
 using komikaan.Services;
@@ -37,6 +38,12 @@ internal class Program
 
         builder.Services.AddControllers().AddJsonOptions(options =>
         {
+            // ImportStatus must serialise as the lower-case word the database stores, and it is
+            // registered before the generic converter because System.Text.Json uses the first
+            // converter that can handle the type - the global one below would otherwise win and
+            // emit "Failed". Other enums keep their member names ("RailwayService"), which clients
+            // already depend on in URLs.
+            options.JsonSerializerOptions.Converters.Add(new ImportStatusJsonConverter());
             options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
             options.JsonSerializerOptions.DefaultIgnoreCondition
                       = JsonIgnoreCondition.WhenWritingNull;
