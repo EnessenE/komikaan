@@ -3,6 +3,8 @@ using komikaan.Data.API;
 using komikaan.Data.Models;
 using komikaan.GTFS.Models.Static.Models;
 using komikaan.Interfaces;
+using komikaan.Models;
+using komikaan.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace komikaan.Controllers
@@ -13,11 +15,13 @@ namespace komikaan.Controllers
     {
         private readonly ILogger<FeedsController> _logger;
         private readonly IGTFSContext _gtfs;
+        private readonly ImportPipelineStatusProvider _pipeline;
 
-        public FeedsController(ILogger<FeedsController> logger, IGTFSContext gtfs)
+        public FeedsController(ILogger<FeedsController> logger, IGTFSContext gtfs, ImportPipelineStatusProvider pipeline)
         {
             _logger = logger;
             _gtfs = gtfs;
+            _pipeline = pipeline;
         }
 
 
@@ -40,6 +44,17 @@ namespace komikaan.Controllers
         {
             var names = await _gtfs.GetRealtimeFeedNamesAsync();
             return Ok(names);
+        }
+
+        /// <summary>
+        /// Returns the state of the import pipeline: what the harvester is busy with, how much is
+        /// queued, and how many suppliers have drifted past their polling interval.
+        /// </summary>
+        [HttpGet("queue")]
+        public async Task<ActionResult<FeedQueueStatus>> GetQueueAsync(CancellationToken cancellationToken)
+        {
+            var status = await _pipeline.GetStatusAsync(cancellationToken);
+            return Ok(status);
         }
 
         /// <summary>

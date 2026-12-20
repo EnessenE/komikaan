@@ -7,6 +7,7 @@ using komikaan.Data.Models;
 using komikaan.GTFS.Models.Static.Enums;
 using komikaan.Handlers;
 using komikaan.Interfaces;
+using komikaan.Models;
 using Npgsql;
 
 using Shape = komikaan.GTFS.Models.Static.Models.Shape;
@@ -589,6 +590,23 @@ namespace komikaan.Context
             await using var connection = await _dataSource.OpenConnectionAsync();
             return await connection.QueryAsync<string>(
                 @"SELECT DISTINCT supplier_configuration_name FROM public.realtime_configurations WHERE enabled = true ORDER BY supplier_configuration_name",
+                commandType: CommandType.Text
+            );
+        }
+
+        /// <summary>
+        /// Timestamps only, straight off <c>supplier_configurations</c>. Deliberately not
+        /// <c>get_all_feeds()</c>: that one counts stops, routes, trips and vehicles per supplier
+        /// and takes half a minute, which is fine once at startup and wrong for a scrape every
+        /// fifteen seconds.
+        /// </summary>
+        public async Task<IEnumerable<FeedFreshness>> GetFeedFreshnessAsync()
+        {
+            await using var connection = await _dataSource.OpenConnectionAsync();
+            return await connection.QueryAsync<FeedFreshness>(
+                @"SELECT name, state, download_pending, last_checked, last_import_start, last_import_success, polling_rate
+                  FROM public.supplier_configurations
+                  ORDER BY name",
                 commandType: CommandType.Text
             );
         }

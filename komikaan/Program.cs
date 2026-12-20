@@ -64,6 +64,8 @@ internal class Program
         builder.Services.Configure<DataServiceSettings>(builder.Configuration.GetSection(DataServiceSettings.SectionName));
         builder.Services.AddHostedService<DataService>();
 
+        AddImportPipelineObservability(builder, meter);
+
         SetupApplication(builder, corsName);
     }
 
@@ -111,6 +113,20 @@ internal class Program
     private static void AddDataSuppliers(WebApplicationBuilder builder)
     {
         builder.Services.AddSingleton<IGTFSContext, GTFSContext>();
+    }
+
+    /// <summary>
+    /// Feed staleness gauges plus the queue endpoint. The meter the application already created is
+    /// the same one the OpenTelemetry pipeline exports, so the gauges land on /metrics without any
+    /// further wiring.
+    /// </summary>
+    private static void AddImportPipelineObservability(WebApplicationBuilder builder, Meter meter)
+    {
+        builder.Services.AddSingleton(meter);
+        builder.Services.AddSingleton<FeedFreshnessCache>();
+        builder.Services.AddSingleton<QueueInspector>();
+        builder.Services.AddSingleton<ImportPipelineStatusProvider>();
+        builder.Services.AddHostedService<FeedFreshnessMetricsService>();
     }
 
     private static void SetupApplication(WebApplicationBuilder builder, string corsName)
