@@ -13,7 +13,7 @@ public interface IGTFSContext
     Task<IEnumerable<GTFSSearchStop>> FindAsync(string text, CancellationToken cancellationToken);
     Task<IEnumerable<GTFSSearchStop>> GetNearbyStopsAsync(double longitude, double latitude, CancellationToken cancellationToken);
     Task<IEnumerable<KomIkaanVehiclePosition>> GetNearbyVehiclesAsync(double longitude, double latitude, CancellationToken cancellationToken);
-    Task<GTFSTrip?> GetTripAsync(Guid tripId, DateTimeOffset date);
+    Task<GTFSTrip?> GetTripAsync(Guid tripId);
     Task<GTFSStopData?> GetStopAsync(string stopId, ExtendedRouteType stopType);
     Task<GTFSStopData?> GetStopAsync(string dataOrigin, string stopId);
 

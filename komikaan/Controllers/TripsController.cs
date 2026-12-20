@@ -21,7 +21,7 @@ namespace komikaan.Controllers
         [HttpGet("{tripid}")]
         public async Task<ActionResult<GTFSTrip>> GetTripAsync(Guid tripId)
         {
-            var trip = await _gtfs.GetTripAsync(tripId, DateTimeOffset.UtcNow);
+            var trip = await _gtfs.GetTripAsync(tripId);
             if (trip == null)
             {
                 return NotFound();
