@@ -83,8 +83,16 @@ namespace komikaan.Models
             return staleness.Value / PollingRate.TotalSeconds;
         }
 
-        /// <summary>True while a request is queued or running, from the lifecycle rather than the legacy boolean.</summary>
-        public bool IsPending => ImportStatus is StatusEnum.Queued or StatusEnum.Running || DownloadPending;
+        /// <summary>
+        /// True while a request is queued or running.
+        /// </summary>
+        /// <remarks>
+        /// No longer falls back to the legacy download_pending flag. That flag was only cleared on a
+        /// successful import, so it stayed true on everything that had ever failed: the queue
+        /// endpoint reported 22 pending requests against 4 real ones. The column is non-null since
+        /// the migration, so the fallback can only make the number wrong.
+        /// </remarks>
+        public bool IsPending => ImportStatus is StatusEnum.Queued or StatusEnum.Running;
 
         /// <summary>True while a harvester is actually working on the import.</summary>
         public bool IsRunning => ImportStatus == StatusEnum.Running;
