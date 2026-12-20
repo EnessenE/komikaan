@@ -568,6 +568,14 @@ namespace komikaan.Context
             @"select * from get_all_feeds()",
                 commandType: CommandType.Text
             );
+
+            // Older clients only render `state`, and the harvester no longer writes its progress
+            // text there, so fold the lifecycle back into it for them.
+            foreach (var feed in data)
+            {
+                feed.State = feed.DisplayState;
+            }
+
             return data;
         }
 
@@ -604,7 +612,12 @@ namespace komikaan.Context
         {
             await using var connection = await _dataSource.OpenConnectionAsync();
             return await connection.QueryAsync<FeedFreshness>(
-                @"SELECT name, state, download_pending, last_checked, last_import_start, last_import_success, polling_rate
+                @"SELECT name, import_status, active_import_id, current_activity,
+                         import_requested_at, import_started_at,
+                         last_success_at, last_failure_at, last_failure_reason,
+                         last_polled_at, last_poll_failed_at, last_poll_error,
+                         polling_rate, download_pending, last_checked, state,
+                         last_import_start, last_import_success
                   FROM public.supplier_configurations
                   ORDER BY name",
                 commandType: CommandType.Text
