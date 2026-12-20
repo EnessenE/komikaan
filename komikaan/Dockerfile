@@ -9,10 +9,6 @@ EXPOSE 8081
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
-# komikaan.Common comes from ./packages (see nuget.config), so the config and the vendored
-# package have to be present before restore runs.
-COPY ["nuget.config", "./"]
-COPY ["packages/", "./packages/"]
 COPY ["komikaan/komikaan.csproj", "komikaan/"]
 RUN dotnet restore "./komikaan/./komikaan.csproj"
 COPY . .
