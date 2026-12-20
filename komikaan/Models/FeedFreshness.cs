@@ -38,7 +38,7 @@ namespace komikaan.Models
         /// <summary>
         /// Staleness expressed in polling intervals: 1 is normal, 2 already means an import was
         /// missed. This is the value to alert on, because the acceptable age differs per supplier
-        /// (12 hours for OpenOV, a day for the slow ones) and a raw age cannot express that.
+        /// (six hours for OpenOV, a day for the slow ones) and a raw age cannot express that.
         /// </summary>
         public double? StalenessRatio(DateTimeOffset now)
         {
