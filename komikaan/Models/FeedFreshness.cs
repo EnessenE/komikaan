@@ -1,3 +1,6 @@
+using komikaan.Common.Enums;
+using StatusEnum = komikaan.Common.Enums.ImportStatus;
+
 namespace komikaan.Models
 {
     /// <summary>
@@ -17,6 +20,34 @@ namespace komikaan.Models
 
         public bool DownloadPending { get; init; }
 
+        /// <summary>
+        /// Lifecycle from <c>import_status</c>. This is the field new code should read;
+        /// <see cref="DownloadPending"/> stays only so an older web app keeps rendering.
+        /// </summary>
+        public ImportStatus? ImportStatus { get; init; }
+
+        public Guid? ActiveImportId { get; init; }
+
+        /// <summary>Progress text of a running import. Display only; never read by logic.</summary>
+        public string? CurrentActivity { get; init; }
+
+        /// <summary>When the current request was queued, which is the age that matters while pending.</summary>
+        public DateTimeOffset? ImportRequestedAt { get; init; }
+
+        public DateTimeOffset? ImportStartedAt { get; init; }
+
+        public DateTimeOffset? LastSuccessAt { get; init; }
+
+        public DateTimeOffset? LastFailureAt { get; init; }
+
+        public string? LastFailureReason { get; init; }
+
+        public DateTimeOffset? LastPolledAt { get; init; }
+
+        public DateTimeOffset? LastPollFailedAt { get; init; }
+
+        public string? LastPollError { get; init; }
+
         public DateTimeOffset? LastChecked { get; init; }
 
         public DateTimeOffset? LastImportStart { get; init; }
@@ -32,7 +63,8 @@ namespace komikaan.Models
         /// </summary>
         public double? StalenessSeconds(DateTimeOffset now)
         {
-            return LastImportSuccess is null ? null : (now - LastImportSuccess.Value).TotalSeconds;
+            var lastSuccess = LastSuccessAt ?? LastImportSuccess;
+            return lastSuccess is null ? null : (now - lastSuccess.Value).TotalSeconds;
         }
 
         /// <summary>
@@ -51,19 +83,32 @@ namespace komikaan.Models
             return staleness.Value / PollingRate.TotalSeconds;
         }
 
+        /// <summary>True while a request is queued or running, from the lifecycle rather than the legacy boolean.</summary>
+        public bool IsPending => ImportStatus is StatusEnum.Queued or StatusEnum.Running || DownloadPending;
+
+        /// <summary>True while a harvester is actually working on the import.</summary>
+        public bool IsRunning => ImportStatus == StatusEnum.Running;
+
         /// <summary>
-        /// Age of the outstanding import request, when one is pending. The file detector stamps
-        /// <c>last_checked</c> when it queues a request, so this is how long it has been waiting
-        /// for the harvester to pick it up.
+        /// Age of the outstanding import request, when one is pending. This is
+        /// <c>import_requested_at</c>, the moment the request was queued - not the last poll time,
+        /// which the old code used and which drifts away from the request as soon as anything else
+        /// touches the row.
         /// </summary>
         public double? PendingRequestAgeSeconds(DateTimeOffset now)
         {
-            if (!DownloadPending || LastChecked is null)
+            if (!IsPending)
             {
                 return null;
             }
 
-            return (now - LastChecked.Value).TotalSeconds;
+            var requestedAt = ImportRequestedAt ?? LastChecked;
+            if (requestedAt is null)
+            {
+                return null;
+            }
+
+            return (now - requestedAt.Value).TotalSeconds;
         }
     }
 }

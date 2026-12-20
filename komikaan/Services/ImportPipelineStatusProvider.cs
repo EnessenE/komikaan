@@ -9,7 +9,6 @@ namespace komikaan.Services
     public sealed class ImportPipelineStatusProvider
     {
         private const double StaleRatioThreshold = 2d;
-        private const string ImportingStatePrefix = "Importing";
 
         private readonly QueueInspector _queue;
         private readonly FeedFreshnessCache _cache;
@@ -25,7 +24,9 @@ namespace komikaan.Services
             var now = DateTimeOffset.UtcNow;
             var snapshot = await _queue.InspectAsync(cancellationToken).ConfigureAwait(false);
             var feeds = _cache.Feeds;
-            var pending = feeds.Where(feed => feed.DownloadPending).ToList();
+            // queued or running, from the lifecycle. The old filter used download_pending, which a
+            // failed import never cleared, so it reported stuck requests as pending forever.
+            var pending = feeds.Where(feed => feed.IsPending).ToList();
 
             var oldestPendingSeconds = pending
                 .Select(feed => feed.PendingRequestAgeSeconds(now))
@@ -46,16 +47,17 @@ namespace komikaan.Services
                     ? TimeSpan.FromSeconds(oldestPendingSeconds)
                     : null,
                 Importing = feeds
-                    .Where(feed => feed.State is not null
-                                   && feed.State.StartsWith(ImportingStatePrefix, StringComparison.OrdinalIgnoreCase))
+                    .Where(feed => feed.IsRunning)
                     .Select(feed => new FeedImportProgress
                     {
                         Name = feed.Name,
-                        State = feed.State,
-                        StartedAt = feed.LastImportStart,
-                        RunningFor = feed.LastImportStart is null
-                            ? null
-                            : now - feed.LastImportStart.Value
+                        State = string.IsNullOrWhiteSpace(feed.CurrentActivity)
+                            ? "running"
+                            : feed.CurrentActivity!,
+                        StartedAt = feed.ImportStartedAt ?? feed.LastImportStart,
+                        RunningFor = (feed.ImportStartedAt ?? feed.LastImportStart) is { } startedAt
+                            ? now - startedAt
+                            : null
                     })
                     .ToList()
             };

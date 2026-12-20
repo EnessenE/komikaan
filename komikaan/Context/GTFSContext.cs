@@ -3,7 +3,9 @@ using System.Diagnostics;
 using Dapper;
 using komikaan.Data.API;
 using komikaan.Data.GTFS;
+using komikaan.Common.Enums;
 using komikaan.Data.Models;
+using komikaan.Infrastructure;
 using komikaan.GTFS.Models.Static.Enums;
 using komikaan.Handlers;
 using komikaan.Interfaces;
@@ -38,6 +40,7 @@ namespace komikaan.Context
                 SqlMapper.AddTypeHandler(new SqlDateOnlyTypeHandler());
                 SqlMapper.AddTypeHandler(new SqlTimeOnlyTypeHandler());
                 SqlMapper.AddTypeHandler(new DoubleArrayHandler());
+                SqlMapper.AddTypeHandler(new TextEnumHandler<ImportStatus>());
                 Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
                 _typeHandlersRegistered = true;
             }
@@ -568,7 +571,33 @@ namespace komikaan.Context
             @"select * from get_all_feeds()",
                 commandType: CommandType.Text
             );
+
+            // Older clients only render `state`, and the harvester no longer writes its progress
+            // text there, so fold the lifecycle back into it for them. Presentation logic, so it
+            // stays here rather than on the DTO.
+            foreach (var feed in data)
+            {
+                feed.State = LegacyState(feed);
+            }
+
             return data;
+        }
+
+        /// <summary>
+        /// The legacy <c>state</c> string, derived from the lifecycle for clients that predate it.
+        /// </summary>
+        private static string LegacyState(Feed feed)
+        {
+            return feed.ImportStatus switch
+            {
+                ImportStatus.Running => string.IsNullOrWhiteSpace(feed.CurrentActivity)
+                    ? "Importing"
+                    : feed.CurrentActivity!,
+                ImportStatus.Queued => "Import pending",
+                ImportStatus.Succeeded => "Success",
+                ImportStatus.Failed => feed.LastFailureReason ?? "FAILED",
+                _ => feed.State ?? "unknown"
+            };
         }
 
         public Task<IEnumerable<Feed>> GetFeedsAsync()
@@ -604,7 +633,12 @@ namespace komikaan.Context
         {
             await using var connection = await _dataSource.OpenConnectionAsync();
             return await connection.QueryAsync<FeedFreshness>(
-                @"SELECT name, state, download_pending, last_checked, last_import_start, last_import_success, polling_rate
+                @"SELECT name, import_status, active_import_id, current_activity,
+                         import_requested_at, import_started_at,
+                         last_success_at, last_failure_at, last_failure_reason,
+                         last_polled_at, last_poll_failed_at, last_poll_error,
+                         polling_rate, download_pending, last_checked, state,
+                         last_import_start, last_import_success
                   FROM public.supplier_configurations
                   ORDER BY name",
                 commandType: CommandType.Text
