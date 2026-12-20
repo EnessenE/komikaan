@@ -91,10 +91,9 @@ namespace komikaan.Context
             }
         }
 
-        public async Task<GTFSTrip?> GetTripAsync(Guid tripId, DateTimeOffset date)
+        public async Task<GTFSTrip?> GetTripAsync(Guid tripId)
         {
             await using var dbConnection = await _dataSource.OpenConnectionAsync();
-            //TODO: Take in account the relative timezone for us + user
 
             var trip = await dbConnection.QueryFirstOrDefaultAsync<GTFSTrip>(
             @"select *, target_stop as target_stop_name from get_trip_from_id(@tripid) LIMIT 1",
@@ -108,11 +107,15 @@ namespace komikaan.Context
             if (trip != null)
             {
                 var foundStops = await dbConnection.QueryAsync<GTFSTripStop>(
-                @"select *, pick_up as pickup_type, drop_off as drop_off_type from get_stop_times_for_trip(@tripid, @target_date)",
+                // NULL lets the database resolve the service day itself, in the feed's own
+                // timezone. Passing "today" from here would be the API's date (UTC), and GTFS
+                // service days are civic dates in agency_timezone - between midnight and 01:00
+                // in Amsterdam that is a day behind, which marked every stop of every trip as
+                // skipped.
+                @"select *, pick_up as pickup_type, drop_off as drop_off_type from get_stop_times_for_trip(@tripid, NULL::date)",
                     new
                     {
-                        tripid = tripId,
-                        target_date = DateOnly.FromDateTime(date.DateTime)
+                        tripid = tripId
                     },
                     commandType: CommandType.Text
                 );
