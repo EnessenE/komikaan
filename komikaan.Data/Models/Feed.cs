@@ -1,4 +1,6 @@
-﻿namespace komikaan.Data.Models
+using komikaan.Common.Enums;
+
+namespace komikaan.Data.Models
 {
     public class Feed
     {
@@ -13,8 +15,8 @@
         public DateTimeOffset? LastImportSuccess { get; set; } // last_import_success
         public DateTimeOffset? LastImportFailure { get; set; } // last_import_failure
 
-        /// <summary>idle | queued | running | succeeded | failed, straight from import_status.</summary>
-        public string? ImportStatus { get; set; }
+        /// <summary>Lifecycle, straight from import_status.</summary>
+        public ImportStatus? ImportStatus { get; set; }
 
         /// <summary>Progress text of a running import.</summary>
         public string? CurrentActivity { get; set; }
@@ -32,30 +34,6 @@
         public DateTimeOffset? LastPollFailedAt { get; set; }
         public string? LastPollError { get; set; }
         public DateTimeOffset? UpstreamModifiedAt { get; set; }
-
-        /// <summary>
-        /// Derived display status, kept for older clients that only render `state`. Combines the
-        /// lifecycle with the progress text, because the harvester no longer writes its progress
-        /// log into the status column.
-        /// </summary>
-        public string DisplayState
-        {
-            get
-            {
-                if (ImportStatus == "running")
-                {
-                    return string.IsNullOrWhiteSpace(CurrentActivity) ? "Importing" : CurrentActivity!;
-                }
-
-                return ImportStatus switch
-                {
-                    "queued" => "Import pending",
-                    "succeeded" => "Success",
-                    "failed" => LastFailureReason ?? "FAILED",
-                    _ => State ?? "unknown"
-                };
-            }
-        }
 
         public bool DownloadPending { get; set; }
         public int Agencies { get; set; }

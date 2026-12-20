@@ -3,7 +3,9 @@ using System.Diagnostics;
 using Dapper;
 using komikaan.Data.API;
 using komikaan.Data.GTFS;
+using komikaan.Common.Enums;
 using komikaan.Data.Models;
+using komikaan.Infrastructure;
 using komikaan.GTFS.Models.Static.Enums;
 using komikaan.Handlers;
 using komikaan.Interfaces;
@@ -38,6 +40,7 @@ namespace komikaan.Context
                 SqlMapper.AddTypeHandler(new SqlDateOnlyTypeHandler());
                 SqlMapper.AddTypeHandler(new SqlTimeOnlyTypeHandler());
                 SqlMapper.AddTypeHandler(new DoubleArrayHandler());
+                SqlMapper.AddTypeHandler(new TextEnumHandler<ImportStatus>());
                 Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
                 _typeHandlersRegistered = true;
             }
@@ -570,13 +573,31 @@ namespace komikaan.Context
             );
 
             // Older clients only render `state`, and the harvester no longer writes its progress
-            // text there, so fold the lifecycle back into it for them.
+            // text there, so fold the lifecycle back into it for them. Presentation logic, so it
+            // stays here rather than on the DTO.
             foreach (var feed in data)
             {
-                feed.State = feed.DisplayState;
+                feed.State = LegacyState(feed);
             }
 
             return data;
+        }
+
+        /// <summary>
+        /// The legacy <c>state</c> string, derived from the lifecycle for clients that predate it.
+        /// </summary>
+        private static string LegacyState(Feed feed)
+        {
+            return feed.ImportStatus switch
+            {
+                ImportStatus.Running => string.IsNullOrWhiteSpace(feed.CurrentActivity)
+                    ? "Importing"
+                    : feed.CurrentActivity!,
+                ImportStatus.Queued => "Import pending",
+                ImportStatus.Succeeded => "Success",
+                ImportStatus.Failed => feed.LastFailureReason ?? "FAILED",
+                _ => feed.State ?? "unknown"
+            };
         }
 
         public Task<IEnumerable<Feed>> GetFeedsAsync()

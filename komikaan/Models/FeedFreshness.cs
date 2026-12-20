@@ -1,3 +1,6 @@
+using komikaan.Common.Enums;
+using StatusEnum = komikaan.Common.Enums.ImportStatus;
+
 namespace komikaan.Models
 {
     /// <summary>
@@ -18,11 +21,10 @@ namespace komikaan.Models
         public bool DownloadPending { get; init; }
 
         /// <summary>
-        /// Lifecycle from <c>import_status</c>: idle, queued, running, succeeded, failed.
-        /// This is the field new code should read; <see cref="DownloadPending"/> stays only so an
-        /// older web app keeps rendering.
+        /// Lifecycle from <c>import_status</c>. This is the field new code should read;
+        /// <see cref="DownloadPending"/> stays only so an older web app keeps rendering.
         /// </summary>
-        public string? ImportStatus { get; init; }
+        public ImportStatus? ImportStatus { get; init; }
 
         public Guid? ActiveImportId { get; init; }
 
@@ -82,10 +84,10 @@ namespace komikaan.Models
         }
 
         /// <summary>True while a request is queued or running, from the lifecycle rather than the legacy boolean.</summary>
-        public bool IsPending => ImportStatus is "queued" or "running" || DownloadPending;
+        public bool IsPending => ImportStatus is StatusEnum.Queued or StatusEnum.Running || DownloadPending;
 
         /// <summary>True while a harvester is actually working on the import.</summary>
-        public bool IsRunning => ImportStatus == "running";
+        public bool IsRunning => ImportStatus == StatusEnum.Running;
 
         /// <summary>
         /// Age of the outstanding import request, when one is pending. This is
