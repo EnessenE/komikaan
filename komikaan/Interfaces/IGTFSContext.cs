@@ -2,6 +2,7 @@
 using komikaan.Data.GTFS;
 using komikaan.Data.Models;
 using komikaan.GTFS.Models.Static.Enums;
+using komikaan.Models;
 using Shape = komikaan.GTFS.Models.Static.Models.Shape;
 
 namespace komikaan.Interfaces;
@@ -20,6 +21,12 @@ public interface IGTFSContext
     Task<IEnumerable<Feed>> GetFeedsAsync();
     Task<IEnumerable<string>> GetFeedNamesAsync();
     Task<IEnumerable<string>> GetRealtimeFeedNamesAsync();
+
+    /// <summary>
+    /// Freshness of every supplier's static timetable: state, last import and polling rate, with
+    /// no counts, so it is cheap enough to poll for metrics.
+    /// </summary>
+    Task<IEnumerable<FeedFreshness>> GetFeedFreshnessAsync();
     Task<IEnumerable<GTFSRoute>?> GetDataOriginRoutesAsync(string dataOrigin);
     Task<GTFSRouteDetails?> GetRouteAsync(string dataOrigin, string routeId);
     Task<IEnumerable<GTFSRouteTimetableRow>> GetTimetableAsync(string dataOrigin, string routeId, DateOnly? date);
